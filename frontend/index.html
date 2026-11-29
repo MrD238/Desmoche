@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#152b3a">
+  <title>Desmoche — Mesa en línea</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="styles.css">
+  <script src="juego.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="brand"><span class="brand-mark" aria-hidden="true">♠</span><div><span class="brand-overline">JUEGO DE CARTAS · NICARAGUA</span><strong>Desmoche<span class="accent">.</span></strong></div></div>
+    <nav class="header-actions" aria-label="Opciones"><button class="text-button" id="open-rules">Cómo jugar</button><button class="outline-button" id="leave" hidden>Salir de la sala ↗</button></nav>
+  </header>
+  <main class="page">
+    <div class="page-heading"><div><p class="eyebrow">UNA MESA, DIEZ CARTAS</p><h1>Que empiece el juego<span class="accent">.</span></h1><p>Una mesa compartida para dos a cuatro personas.</p></div><div class="connection"><span id="connection-dot" class="connection-dot"></span><span id="connection-status" role="status">Sin conexión</span></div></div>
+    <div id="error" class="error" role="alert" hidden></div>
+    <section id="entry" class="entry-card" aria-labelledby="entry-title">
+      <div class="entry-intro"><span class="entry-suits" aria-hidden="true">♠ <span>♥</span> ♣ ♦</span><p class="eyebrow">BIENVENIDO A LA MESA</p><h2 id="entry-title">Reúne a tu gente<span class="accent">.</span></h2><p>Crea una sala y comparte su código, o entra con el código que recibiste.</p><p class="entry-note">Sin bots: cada asiento es para una persona.</p></div>
+      <form id="entry-form" class="entry-form">
+        <label for="name">Tu nombre</label><input id="name" maxlength="24" autocomplete="nickname" required placeholder="¿Cómo te llamas?">
+        <label for="server">Dirección del servidor</label><input id="server" type="url" required spellcheck="false" autocomplete="url">
+        <p class="field-help">En otro dispositivo, cambia localhost por la IP o el nombre del equipo que ejecuta el servidor, por ejemplo http://192.168.1.10:3000. Todos deben poder acceder a esa dirección.</p>
+        <div class="entry-actions"><button id="create" class="primary-button" type="submit">Crear sala <span>→</span></button><div class="join-row"><label for="code">Código de sala</label><div><input id="code" maxlength="6" autocomplete="off" placeholder="Código"><button id="join" class="outline-button" type="button">Unirme</button></div></div></div>
+      </form>
+    </section>
+    <div id="recovery" class="recovery" hidden><p id="recovery-text">Reanudando tu sala…</p><button id="retry" class="outline-button">Reintentar conexión</button><button id="forget" class="text-button">Abandonar sala guardada</button></div>
+    <div id="game" class="layout" hidden>
+      <section class="table" aria-label="Mesa de juego">
+        <div class="table-header"><div><span class="table-label">LA MESA</span><span class="table-divider"></span><span id="table-status">Esperando</span></div><span class="table-decoration" aria-hidden="true">✳</span></div>
+        <div id="players" class="opponents"></div>
+        <div class="center-zone"><div class="center-caption"><span>EL CENTRO</span><span class="caption-line"></span><span id="turn-label">ESPERANDO</span></div><div class="piles"><div class="pile-block"><div class="deck-card" aria-hidden="true"><span>♠</span></div><div class="pile-title">MAZO <span id="deck-count">0</span></div></div><div class="pile-block"><div id="discard" class="pile-slot"></div><div class="pile-title">DESCARTE <span id="discard-count">0</span></div></div><div class="pile-block"><div id="new-card" class="pile-slot"></div><div class="pile-title">CARTA NUEVA</div></div></div></div>
+        <section class="own-melds"><div class="section-heading"><div><span class="section-kicker">TUS COMBINACIONES</span><h2>Sobre la mesa</h2></div><span id="meld-count" class="count-pill">0 grupos</span></div><div id="melds" class="meld-area"></div></section>
+        <section class="hand-section"><div class="section-heading"><div><span class="section-kicker">TU MANO PRIVADA</span><h2>Tus cartas</h2></div><span id="hand-count" class="hand-count">0 cartas</span></div><div id="hand" class="hand" aria-label="Tus cartas"></div><div id="actions" class="action-bar" aria-label="Acciones disponibles"></div></section>
+      </section>
+      <aside class="sidebar"><section class="side-card guidance"><div class="side-card-top"><span class="small-label">EN ESTA JUGADA</span><span class="side-icon">✳</span></div><h2 id="phase-title">Tu lugar en la mesa</h2><p id="phase-description"></p><div id="notice" class="notice" role="status" aria-live="polite"></div></section><section class="side-card"><div class="side-card-top"><span class="small-label">LA SALA</span><span class="side-icon">♣</span></div><h2>Comparte la mesa</h2><div class="room-code"><strong id="room-code"></strong><button id="copy-code" class="outline-button">Copiar código</button></div><p class="side-help">Comparte el código y la dirección del servidor con quienes jueguen.</p></section><section class="side-card history-card"><div class="side-card-top"><span class="small-label">HISTORIAL</span><span class="side-icon">↗</span></div><h2>Últimas jugadas</h2><div id="history" class="history" aria-live="polite"></div></section><p class="sidebar-foot">HECHO PARA JUGAR <span>♥</span> SIN PRISA</p></aside>
+    </div>
+    <footer class="page-footer"><span>DESMOCHE ✳ NICARAGUA</span><span>UNA CARTA A LA VEZ.</span></footer>
+  </main>
+  <dialog id="rules" class="modal"><div class="modal-content"><div class="rules-header"><div><p class="eyebrow">LA GUÍA DE LA MESA</p><h2>Cómo jugar<span class="accent">.</span></h2></div><button id="close-rules" class="close-button" aria-label="Cerrar reglas">×</button></div><ol class="rules-list"><li><strong>El cambio.</strong> Cada jugador recibe nueve cartas y selecciona una para pasar.</li><li><strong>El turno.</strong> Roba una carta; úsala en una combinación o descártala.</li><li><strong>Las combinaciones.</strong> Forma escaleras de al menos tres cartas del mismo palo o grupos de tres o cuatro del mismo valor. El as es bajo: A-2-3 es válido, J-Q-K es el máximo y Q-K-A no está permitido.</li><li><strong>Desmocha.</strong> Mueve cartas de tus combinaciones, manteniendo válidas las combinaciones de origen.</li><li><strong>El pago.</strong> Tras usar la carta nueva, paga descartando una carta de tu mano.</li><li><strong>El descarte.</strong> Si te ofrecen una carta descartada, puedes tomarla o pasar; si la tomas, puedes devolverla cuando corresponda.</li><li><strong>La victoria.</strong> Se gana automáticamente al colocar la décima carta. Antes del primer robo puedes declarar Cuatro Cuerpos o Peladilla si corresponde. El servidor comprueba las jugadas.</li></ol><button id="rules-done" class="primary-button">Entendido →</button></div></dialog>
+</body>
+</html>

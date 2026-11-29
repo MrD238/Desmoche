@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#152b3a">
+  <title>Desmoche — Mesa de cartas</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="styles.css">
+  <script src="reglas.js" defer></script>
+  <script src="juego.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="brand"><span class="brand-mark" aria-hidden="true">♠</span><div><span class="brand-overline">JUEGO DE CARTAS · NICARAGUA</span><strong>Desmoche<span class="brand-dot">.</span></strong></div></div>
+    <div class="header-actions"><button class="text-button" id="open-rules">Cómo jugar</button><button class="outline-button" id="new-game">Nueva partida <span aria-hidden="true">↗</span></button></div>
+  </header>
+
+  <main class="page">
+    <div class="page-heading"><div><p class="eyebrow">UNA MESA, DIEZ CARTAS</p><h1>Que empiece el juego<span>.</span></h1><p>Ordena tu mano, encuentra combinaciones y desmocha para llegar a diez.</p></div><div class="heading-note"><span>♣</span><div>Una partida de<br><strong>ingenio y cartas</strong></div></div></div>
+    <div class="layout">
+      <section class="table" aria-label="Mesa de juego">
+        <div class="table-header"><div><span class="table-label">LA MESA</span><span class="table-divider"></span><span id="table-status">Preparando partida</span></div><span class="table-decoration" aria-hidden="true">✳</span></div>
+        <div id="opponents" class="opponents"></div>
+        <div class="center-zone">
+          <div class="center-caption"><span>EL CENTRO</span><span class="caption-line"></span><span id="turn-label">ESPERANDO</span></div>
+          <div class="piles">
+            <div class="pile-block"><button id="draw-pile" class="deck-card" aria-label="Robar del mazo"><span class="deck-pattern">♠</span></button><div class="pile-title">MAZO <span id="deck-count">0</span></div></div>
+            <div class="pile-block"><div id="discard-pile" class="pile-slot"></div><div class="pile-title">DESCARTE <span id="discard-count">0</span></div></div>
+            <div class="pile-block incoming-block"><div id="incoming-card" class="pile-slot"></div><div class="pile-title">CARTA NUEVA</div></div>
+          </div>
+        </div>
+        <section class="own-melds"><div class="section-heading"><div><span class="section-kicker">TUS COMBINACIONES</span><h2>Sobre la mesa</h2></div><span id="meld-count" class="count-pill">0 / 10</span></div><div id="player-melds" class="meld-area"></div></section>
+        <section class="hand-section"><div class="section-heading hand-heading"><div><span class="section-kicker">TU MANO</span><h2>Tus cartas</h2></div><span id="hand-count" class="hand-count">0 cartas</span></div><div id="player-hand" class="hand" aria-label="Tus cartas"></div><div id="action-bar" class="action-bar"></div></section>
+      </section>
+      <aside class="sidebar">
+        <section class="side-card guidance"><div class="side-card-top"><span class="small-label">EN ESTA JUGADA</span><span class="side-icon">✳</span></div><h2 id="phase-title">Tu lugar en la mesa</h2><p id="phase-description">Prepara una partida para comenzar.</p><div id="notice" class="notice" role="status" aria-live="polite"></div></section>
+        <section class="side-card score-card"><div class="side-card-top"><span class="small-label">LA PARTIDA</span><span class="side-icon">♣</span></div><h2>En juego</h2><div id="scoreboard" class="scoreboard"></div></section>
+        <section class="side-card history-card"><div class="side-card-top"><span class="small-label">HISTORIAL</span><span class="side-icon">↗</span></div><h2>Últimas jugadas</h2><div id="history" class="history" aria-live="polite"></div></section>
+        <p class="sidebar-foot">HECHO PARA JUGAR <span>♥</span> SIN PRISA</p>
+      </aside>
+    </div>
+    <footer class="page-footer"><span>DESMOCHE <span>✳</span> NICARAGUA</span><span>UNA CARTA A LA VEZ.</span></footer>
+  </main>
+
+  <dialog id="setup-dialog" class="modal"><form id="setup-form" class="modal-content"><div class="modal-mark">♠ <span>♥</span> ♣</div><p class="eyebrow">BIENVENIDO A LA MESA</p><h2>Una buena partida<br>empieza aquí<span>.</span></h2><p>Elige tus rivales y prepara la baraja. Tu objetivo: llevar diez cartas a la mesa.</p><label for="player-count">Jugadores en total</label><select id="player-count"><option value="2">2 jugadores · tú y 1 IA</option><option value="3">3 jugadores · tú y 2 IA</option><option value="4">4 jugadores · tú y 3 IA</option></select><label for="seed">Semilla <span>(opcional, para repetir partidas)</span></label><input id="seed" type="number" step="1" placeholder="Ej. 42"><p class="setup-note">Se repartirán 9 cartas a cada jugador. El primer paso será el cambio.</p><button class="primary-button modal-submit" type="submit">Repartir cartas <span>→</span></button></form></dialog>
+  <dialog id="rules-dialog" class="modal"><div class="modal-content rules-content"><div class="rules-header"><div><p class="eyebrow">LA GUÍA DE LA MESA</p><h2>Cómo jugar<span>.</span></h2></div><button id="close-rules" class="close-button" aria-label="Cerrar reglas">×</button></div><ol class="rules-list"><li><strong>El cambio.</strong> Cada jugador recibe 9 cartas y pasa una al jugador de su derecha.</li><li><strong>El turno.</strong> Roba una carta. Si puedes usarla, forma una combinación o añádela a una existente. Si no puedes, descártala.</li><li><strong>Las combinaciones.</strong> Tres o más cartas del mismo palo consecutivas, o de 3 a 4 cartas del mismo rango. El as puede ser bajo o alto; no se puede enlazar K-A-2.</li><li><strong>Desmocha.</strong> Mueve cartas de tus combinaciones a otras, siempre que las combinaciones de origen sigan siendo válidas.</li><li><strong>El pago.</strong> Después de usar una carta nueva, descarta una carta de tu mano para volver a tener nueve entre mano y mesa.</li><li><strong>El descarte.</strong> Los demás pueden tomar una carta descartada en orden hacia la derecha si pueden usarla. Puedes pasar cuando te la ofrezcan.</li><li><strong>La victoria.</strong> Quien coloque su décima carta sobre la mesa gana antes de pagar. Si el mazo se agota y nadie toma el último descarte, la ronda termina sin ganador.</li></ol><button class="primary-button" id="rules-done">Entendido <span>→</span></button></div></dialog>
+  <dialog id="result-dialog" class="modal"><div class="modal-content result-content"><div class="modal-mark">♠ <span>♥</span> ♣</div><p class="eyebrow">FIN DE LA RONDA</p><h2 id="result-title">Partida terminada<span>.</span></h2><p id="result-message"></p><button class="primary-button modal-submit" id="play-again">Jugar de nuevo <span>→</span></button><button class="text-button result-close" id="view-board">Ver la mesa</button></div></dialog>
+</body>
+</html>
