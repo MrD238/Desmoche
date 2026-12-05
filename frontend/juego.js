@@ -3,7 +3,12 @@
 
   const $ = id => document.getElementById(id);
   const storageKey = 'desmoche:sesion';
-  const defaultServer = `http://${location.protocol === 'file:' || !location.hostname ? 'localhost' : location.hostname.includes(':') ? `[${location.hostname.replace(/^\[|\]$/g, '')}]` : location.hostname}:3000`;
+  const ONLINE_SERVER = 'https://desmoche-9qqa.onrender.com';
+  const LOCAL_SERVER = 'http://localhost:3000';
+  const isHttp = /^https?:$/.test(location.protocol) && Boolean(location.hostname);
+  const isLocalHost = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+  // Servido por el propio juego (Render o puerto 3000): mismo origen. Live Server local: localhost:3000. Archivo suelto: el servidor en línea.
+  const defaultServer = isHttp && (location.port === '' || location.port === '3000') ? location.origin : isHttp && isLocalHost ? LOCAL_SERVER : ONLINE_SERVER;
   let session = null;
   let socket = null;
   let state = null;
@@ -30,7 +35,7 @@
     try { sessionStorage.removeItem(storageKey); } catch (_) { /* No hay almacenamiento accesible. */ }
     session = null;
   }
-  function showError(message) { $('error').textContent = String(message || 'Ocurrió un error.'); $('error').hidden = false; }
+  function showError(message) { $('error').textContent = String(message || 'Ocurrió un error.'); $('error').hidden = false; if (state) { toast(String(message || 'Ocurrió un error.'), 'error'); shake(); playSfx('error'); } }
   function clearError() { $('error').hidden = true; $('error').textContent = ''; }
   function connection(text, status) {
     $('connection-status').textContent = text;
@@ -144,6 +149,7 @@
         }
         notice = '';
         if (session && ready) $('recovery').hidden = true;
+        feedback(previous, state);
         render();
       });
       client.on('disconnect', () => {
@@ -228,6 +234,206 @@
     if (text !== undefined) node.textContent = String(text);
     return node;
   }
+  // ---- Audio: música (mp3 del servidor o propios) y efectos sintetizados ----
+  const audioKey = 'desmoche:audio';
+  let audioPrefs = { vol: 0.5, sfx: true, on: false };
+  try { Object.assign(audioPrefs, JSON.parse(localStorage.getItem(audioKey) || '{}')); } catch (_) {}
+  function saveAudioPrefs() { try { localStorage.setItem(audioKey, JSON.stringify(audioPrefs)); } catch (_) {} }
+  const music = new Audio(); music.preload = 'none'; music.volume = audioPrefs.vol;
+  let playlist = [], trackIndex = 0, ctx = null;
+  function trackLabel() { return playlist.length ? playlist[trackIndex].nombre : 'Sin música · añade tus mp3'; }
+  function refreshDock() {
+    const dock = $('dock'); if (!dock) return;
+    $('dock-play').textContent = music.paused ? '▶' : '❚❚';
+    $('dock-title').textContent = trackLabel();
+    $('dock-sfx').classList.toggle('off', !audioPrefs.sfx);
+    dock.classList.toggle('playing', !music.paused);
+  }
+  function loadTrack(i, autoplay) {
+    if (!playlist.length) return;
+    trackIndex = (i + playlist.length) % playlist.length;
+    music.src = playlist[trackIndex].url;
+    if (autoplay) music.play().catch(() => {});
+    refreshDock();
+  }
+  function togglePlay() {
+    if (!playlist.length) { $('dock-file').click(); return; }
+    if (!music.src) loadTrack(trackIndex, false);
+    if (music.paused) { music.play().then(() => { audioPrefs.on = true; saveAudioPrefs(); }).catch(() => {}); }
+    else { music.pause(); audioPrefs.on = false; saveAudioPrefs(); }
+    refreshDock();
+  }
+  async function loadPlaylist(base) {
+    try {
+      const response = await fetch(new URL('/api/musica', base).href);
+      const items = await response.json();
+      const remote = items.map(p => ({ nombre: p.nombre, url: new URL(p.url, base.replace(/\/?$/, '/')).href }));
+      const own = playlist.filter(p => p.propia);
+      const wasPlaying = !music.paused;
+      playlist = [...remote, ...own];
+      if (!wasPlaying) { trackIndex = 0; music.removeAttribute('src'); }
+    } catch (_) { /* sin lista del servidor: quedan solo las canciones propias */ }
+    refreshDock();
+  }
+  function buildDock() {
+    const dock = element('div', 'dock'); dock.id = 'dock';
+    const play = element('button', 'dock-btn', '▶'); play.id = 'dock-play'; play.title = 'Reproducir / pausar música';
+    const next = element('button', 'dock-btn', '⏭'); next.title = 'Siguiente canción';
+    const title = element('span', 'dock-title', ''); title.id = 'dock-title';
+    const vol = document.createElement('input'); vol.type = 'range'; vol.min = '0'; vol.max = '1'; vol.step = '0.05'; vol.value = String(audioPrefs.vol); vol.className = 'dock-vol'; vol.title = 'Volumen'; vol.setAttribute('aria-label', 'Volumen de la música');
+    const add = element('button', 'dock-btn', '＋'); add.title = 'Añadir mis mp3';
+    const file = document.createElement('input'); file.type = 'file'; file.accept = 'audio/*'; file.multiple = true; file.hidden = true; file.id = 'dock-file';
+    const sfx = element('button', 'dock-btn', '♪'); sfx.id = 'dock-sfx'; sfx.title = 'Efectos de sonido';
+    play.addEventListener('click', togglePlay);
+    next.addEventListener('click', () => { loadTrack(trackIndex + 1, true); audioPrefs.on = true; saveAudioPrefs(); });
+    vol.addEventListener('input', () => { audioPrefs.vol = Number(vol.value); music.volume = audioPrefs.vol; saveAudioPrefs(); });
+    add.addEventListener('click', () => file.click());
+    file.addEventListener('change', () => {
+      const wasEmpty = !playlist.length;
+      [...file.files].forEach(f => playlist.push({ nombre: f.name.replace(/\.[^.]+$/, ''), url: URL.createObjectURL(f), propia: true }));
+      file.value = '';
+      if (wasEmpty && playlist.length) loadTrack(0, true);
+      refreshDock();
+    });
+    sfx.addEventListener('click', () => { audioPrefs.sfx = !audioPrefs.sfx; saveAudioPrefs(); refreshDock(); if (audioPrefs.sfx) playSfx('select'); });
+    music.addEventListener('ended', () => loadTrack(trackIndex + 1, true));
+    music.addEventListener('play', refreshDock); music.addEventListener('pause', refreshDock);
+    dock.append(play, next, title, vol, add, sfx, file); document.body.append(dock); refreshDock();
+    // Los navegadores bloquean el audio hasta el primer clic: si estaba activada, se reanuda ahí.
+    document.addEventListener('pointerdown', () => { if (audioPrefs.on && music.paused && playlist.length) { if (!music.src) loadTrack(trackIndex, false); music.play().catch(() => {}); } }, { once: true });
+  }
+  function tone(freq, dur, type = 'sine', gain = 0.12, delay = 0, slide = 0) {
+    if (!audioPrefs.sfx) return;
+    try {
+      ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+      if (ctx.state === 'suspended') ctx.resume();
+      const t = ctx.currentTime + delay, osc = ctx.createOscillator(), amp = ctx.createGain();
+      osc.type = type; osc.frequency.setValueAtTime(freq, t);
+      if (slide) osc.frequency.exponentialRampToValueAtTime(Math.max(40, freq + slide), t + dur);
+      amp.gain.setValueAtTime(0.0001, t); amp.gain.exponentialRampToValueAtTime(gain, t + 0.015); amp.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      osc.connect(amp).connect(ctx.destination); osc.start(t); osc.stop(t + dur + 0.02);
+    } catch (_) {}
+  }
+  function playSfx(name) {
+    if (name === 'deal') [0, 0.07, 0.14].forEach(d => tone(900, 0.06, 'triangle', 0.06, d, -500));
+    else if (name === 'select') tone(520, 0.07, 'triangle', 0.08);
+    else if (name === 'play') { tone(440, 0.1, 'triangle', 0.1); tone(660, 0.14, 'triangle', 0.1, 0.08); }
+    else if (name === 'turn') { tone(660, 0.12, 'sine', 0.12); tone(880, 0.2, 'sine', 0.12, 0.12); }
+    else if (name === 'error') tone(180, 0.22, 'sawtooth', 0.08, 0, -80);
+    else if (name === 'win') [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.3, 'triangle', 0.12, i * 0.13));
+  }
+
+  // ---- Avisos visuales ----
+  function toast(text, kind = '') {
+    let box = $('toasts');
+    if (!box) { box = element('div', 'toasts'); box.id = 'toasts'; box.setAttribute('aria-live', 'polite'); document.body.append(box); }
+    const node = element('div', `toast ${kind}`.trim(), text); box.append(node);
+    while (box.children.length > 3) box.firstElementChild.remove();
+    setTimeout(() => { node.classList.add('leaving'); setTimeout(() => node.remove(), 350); }, kind === 'turn' ? 2200 : 3200);
+  }
+  function feedback(previous, current) {
+    const me = current.yo;
+    const oldLog = previous && Array.isArray(previous.historial) ? previous.historial.length : null;
+    const log = Array.isArray(current.historial) ? current.historial : [];
+    if (oldLog !== null && log.length > oldLog) { log.slice(oldLog).slice(-2).forEach(t => toast(String(t))); playSfx('play'); }
+    if (previous && previous.turno !== current.turno && current.turno === me && current.fase !== 'fin' && current.fase !== 'lobby') { toast('¡Es tu turno!', 'turn'); playSfx('turn'); }
+    if (previous && previous.fase === 'cambio' && current.fase !== 'cambio') playSfx('deal');
+  }
+  function steps() {
+    let box = $('steps');
+    if (!box) { box = element('div', 'steps'); box.id = 'steps'; const actions = $('actions'); actions.parentNode.insertBefore(box, actions); }
+    const mine = state && state.turno === state.yo && ['turno', 'jugada'].includes(state.fase);
+    box.hidden = !mine; box.replaceChildren();
+    if (!mine) return;
+    const current = state.fase === 'turno' ? 0 : state.cartaNueva ? 1 : 2;
+    ['1 · Robar', '2 · Jugar la carta', '3 · Pagar'].forEach((label, i) => box.append(element('span', `step${i < current ? ' done' : ''}${i === current ? ' now' : ''}`, label)));
+  }
+  function winOverlay(s) {
+    const old = $('win'); if (s.fase !== 'fin') { if (old) old.remove(); return; }
+    if (old) return;
+    const players = Array.isArray(s.jugadores) ? s.jugadores : [];
+    const mine = s.ganador === s.yo, none = s.ganador == null;
+    const box = element('div', `win${mine ? ' mine' : ''}`); box.id = 'win';
+    const card = element('div', 'win-card');
+    card.append(element('span', 'win-suits', '♠ ♥ ♣ ♦'), element('h2', '', none ? 'Ronda sin ganador' : mine ? '¡Ganaste!' : `Ganó ${players[s.ganador] ? players[s.ganador].nombre : 'otra persona'}`));
+    if (s.motivo) card.append(element('p', '', s.motivo));
+    const close = element('button', 'primary-button', 'Ver la mesa'); close.addEventListener('click', () => box.remove());
+    card.append(close); box.append(card); document.body.append(box);
+    if (!none) playSfx('win');
+  }
+  function shake() { restart($('hand'), 'shake'); }
+
+  // ---- Animaciones: solo se animan cartas nuevas, no todo el render ----
+  const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const seenCards = new Set();
+  let freshCards = new Set(), dealIndex = 0, firstState = true;
+  let lastDiscardId = null, lastNewId = null, lastTurn = null, lastMyGroups = 0, celebrated = false;
+  function collectCardIds(s) {
+    const ids = [];
+    (Array.isArray(s.mano) ? s.mano : []).forEach(c => c && ids.push(c.id));
+    if (s.cartaNueva) ids.push(s.cartaNueva.id);
+    (Array.isArray(s.jugadores) ? s.jugadores : []).forEach(p => groupsOf(p).forEach(g => cardsOf(g).forEach(c => c && ids.push(c.id))));
+    return ids;
+  }
+  function prepareAnimations(s) {
+    const ids = collectCardIds(s);
+    // Al reconectar a mitad de partida no se repite el reparto.
+    const midGame = firstState && s.fase !== 'lobby' && s.fase !== 'cambio';
+    freshCards = new Set(reducedMotion || midGame ? [] : ids.filter(id => !seenCards.has(id)));
+    ids.forEach(id => seenCards.add(id));
+    dealIndex = 0; firstState = false;
+  }
+  function restart(node, className) {
+    if (!node || reducedMotion) return;
+    node.classList.remove(className); void node.offsetWidth; node.classList.add(className);
+  }
+  function confetti() {
+    if (reducedMotion) return;
+    const layer = element('div', 'confetti-layer'); layer.setAttribute('aria-hidden', 'true');
+    const colors = ['#e9bb76', '#bc4d4d', '#a9e1ce', '#fffdf7', '#285b66'];
+    for (let i = 0; i < 70; i++) {
+      const piece = element('span', 'confetti-piece');
+      piece.style.setProperty('--x', `${Math.random() * 100}vw`);
+      piece.style.setProperty('--dx', `${(Math.random() - 0.5) * 200}px`);
+      piece.style.setProperty('--r', `${Math.random() * 720 - 360}deg`);
+      piece.style.setProperty('--d', `${2.4 + Math.random() * 2}s`);
+      piece.style.setProperty('--w', `${Math.random() * 0.8}s`);
+      piece.style.background = colors[i % colors.length];
+      layer.append(piece);
+    }
+    document.body.append(layer); setTimeout(() => layer.remove(), 5200);
+  }
+  function flyFromDeck() {
+    const deck = document.querySelector('.deck-card'); if (!deck) return;
+    const from = deck.getBoundingClientRect(), fx = from.left + from.width / 2, fy = from.top + from.height / 2;
+    document.querySelectorAll('.playing-card.deal').forEach(node => {
+      const to = node.getBoundingClientRect();
+      node.style.setProperty('--fx', `${Math.round(fx - (to.left + to.width / 2))}px`);
+      node.style.setProperty('--fy', `${Math.round(fy - (to.top + to.height / 2))}px`);
+    });
+    if (document.querySelector('.playing-card.deal')) { restart(deck, 'deck-kick'); playSfx('deal'); }
+  }
+  function fanHand() {
+    const cards = [...$('hand').querySelectorAll('.playing-card')], n = cards.length, step = n > 9 ? 1.1 : 2;
+    cards.forEach((node, i) => { const k = i - (n - 1) / 2; node.style.setProperty('--rot', `${(k * step).toFixed(2)}deg`); node.style.setProperty('--ty', `${(k * k * 0.35).toFixed(1)}px`); });
+  }
+  function runAnimations(s, myGroupCount) {
+    fanHand(); if (!reducedMotion) flyFromDeck();
+    if (reducedMotion) { lastDiscardId = s.descarte && s.descarte.carta ? s.descarte.carta.id : null; lastNewId = s.cartaNueva ? s.cartaNueva.id : null; lastTurn = s.turno; lastMyGroups = myGroupCount; return; }
+    const discardId = s.descarte && s.descarte.carta ? s.descarte.carta.id : null;
+    if (discardId !== null && discardId !== lastDiscardId) restart($('discard').firstElementChild, 'flip-in');
+    lastDiscardId = discardId;
+    const newId = s.cartaNueva ? s.cartaNueva.id : null;
+    if (newId !== null && newId !== lastNewId) restart($('new-card').firstElementChild, 'flip-in');
+    lastNewId = newId;
+    if (s.turno !== lastTurn) restart($('turn-label'), 'turn-flash');
+    lastTurn = s.turno;
+    if (myGroupCount > lastMyGroups) restart($('melds').lastElementChild, 'meld-pop');
+    lastMyGroups = myGroupCount;
+    if (s.fase === 'fin' && s.ganador != null && !celebrated) { celebrated = true; confetti(); }
+    if (s.fase !== 'fin') celebrated = false;
+  }
+
   const suits = {corazones:'♥',diamantes:'♦',treboles:'♣',picas:'♠'};
   function card(cardData, selectable, mini = false) {
     if (!cardData || typeof cardData !== 'object') return element('span','empty','Sin carta');
@@ -235,12 +441,13 @@
     const value = ({1:'A',11:'J',12:'Q',13:'K'})[cardData.valor] || String(cardData.valor ?? '?');
     const chosen = selected.has(cardData.id);
     const suggested = state && state.sugerencia && Array.isArray(state.sugerencia.ids) && state.sugerencia.ids.includes(cardData.id);
-    const node = element(selectable ? 'button' : 'div', `playing-card${cardData.color === 'rojo' ? ' red' : ''}${mini ? ' mini' : ''}${chosen ? ' selected' : ''}${suggested ? ' suggested' : ''}`);
+    const node = element(selectable ? 'button' : 'div', `playing-card${cardData.color === 'rojo' ? ' red' : ''}${mini ? ' mini' : ''}${chosen ? ' selected' : ''}${suggested ? ' suggested' : ''}${freshCards.has(cardData.id) ? ' deal' : ''}`);
+    if (freshCards.has(cardData.id)) node.style.setProperty('--i', String(Math.min(dealIndex++, 14)));
     const label = `${value} de ${cardData.palo || 'palo desconocido'}`;
     node.setAttribute('aria-label', label + (suggested ? ', sugerida' : ''));
     if (selectable) {
       node.type = 'button'; node.setAttribute('aria-pressed', String(chosen));
-      node.addEventListener('click', () => { if (selected.has(cardData.id)) selected.delete(cardData.id); else selected.add(cardData.id); render(); });
+      node.addEventListener('click', () => { if (selected.has(cardData.id)) selected.delete(cardData.id); else selected.add(cardData.id); playSfx('select'); render(); });
     }
     node.append(element('span','card-corner',value + suit), element('span','card-suit',suit), element('span','card-bottom',value + suit));
     return node;
@@ -256,6 +463,7 @@
     $('create').disabled = pending; $('join').disabled = pending;
     $('game').hidden = !state;
     if (!state) return;
+    prepareAnimations(state);
     const players = Array.isArray(state.jugadores) ? state.jugadores : [];
     const me = players[state.yo] || {};
     const myTurn = state.turno === state.yo && state.yo != null;
@@ -340,8 +548,12 @@
     const history = Array.isArray(state.historial) ? state.historial : [];
     if (!history.length) $('history').append(element('p','','Todavía no hay jugadas.'));
     history.slice(-8).reverse().forEach(item => $('history').append(element('p','',item)));
+    steps(); winOverlay(state);
+    runAnimations(state, myGroups.length);
   }
   $('server').value = defaultServer;
+  $('use-online').addEventListener('click', () => { $('server').value = ONLINE_SERVER; loadPlaylist(ONLINE_SERVER); });
+  $('use-local').addEventListener('click', () => { $('server').value = LOCAL_SERVER; loadPlaylist(LOCAL_SERVER); });
   $('entry-form').addEventListener('submit', event => { event.preventDefault(); startEntry('room:create'); });
   $('join').addEventListener('click', () => startEntry('room:join'));
   $('retry').addEventListener('click', () => { if (session) connect(session.serverURL,'room:resume',{codigo:session.codigo,token:session.token}); });
@@ -355,7 +567,9 @@
     catch (_) { notice = 'No se pudo copiar automáticamente. Selecciona y copia el código visible.'; }
     render();
   });
+  buildDock(); loadPlaylist(defaultServer);
   session = readSession();
+  if (session && isHttp && defaultServer === location.origin) session.serverURL = location.origin;
   updateRecovery();
   if (session) { $('server').value = session.serverURL; connect(session.serverURL,'room:resume',{codigo:session.codigo,token:session.token}); }
 })();

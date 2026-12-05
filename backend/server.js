@@ -3,12 +3,24 @@
 const express = require("express");
 const http = require("http");
 const path = require("path");
+const fs = require("fs");
 const { Server } = require("socket.io");
 const salas = require("./salas");
 const logica = require("./logica");
 
 const app = express();
-app.use(express.static(path.join(__dirname, "..", "frontend")));
+const carpetaFrontend = path.join(__dirname, "..", "frontend");
+const carpetaMusica = path.join(carpetaFrontend, "musica");
+app.get("/salud", (_req, res) => res.type("text").send("ok"));
+// Lista las canciones .mp3/.ogg/.wav/.m4a de frontend/musica para el reproductor.
+app.get("/api/musica", (_req, res) => {
+  fs.readdir(carpetaMusica, (error, archivos) => {
+    const pistas = error ? [] : archivos.filter(a => /\.(mp3|ogg|wav|m4a)$/i.test(a)).sort()
+      .map(a => ({ nombre: a.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " "), url: "musica/" + encodeURIComponent(a) }));
+    res.set({ "Cache-Control": "no-cache", "Access-Control-Allow-Origin": "*" }).json(pistas);
+  });
+});
+app.use(express.static(carpetaFrontend));
 const servidor = http.createServer(app);
 const io = new Server(servidor, { cors: { origin: "*", methods: ["GET", "POST"] }, maxHttpBufferSize: 16384 });
 

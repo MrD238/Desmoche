@@ -22,7 +22,7 @@
       <form id="entry-form" class="entry-form">
         <label for="name">Tu nombre</label><input id="name" maxlength="24" autocomplete="nickname" required placeholder="¿Cómo te llamas?">
         <label for="server">Dirección del servidor</label><input id="server" type="url" required spellcheck="false" autocomplete="url">
-        <p class="field-help">En otro dispositivo, cambia localhost por la IP o el nombre del equipo que ejecuta el servidor, por ejemplo http://192.168.1.10:3000. Todos deben poder acceder a esa dirección.</p>
+        <div class="server-chips"><button type="button" class="chip" id="use-online">En línea</button><button type="button" class="chip" id="use-local">Mi equipo</button><span class="field-help">Si abriste esta página desde el servidor, ya viene la dirección correcta.</span></div>
         <div class="entry-actions"><button id="create" class="primary-button" type="submit">Crear sala <span>→</span></button><div class="join-row"><label for="code">Código de sala</label><div><input id="code" maxlength="6" autocomplete="off" placeholder="Código"><button id="join" class="outline-button" type="button">Unirme</button></div></div></div>
       </form>
     </section>

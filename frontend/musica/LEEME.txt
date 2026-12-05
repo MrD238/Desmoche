@@ -1,0 +1,2 @@
+Pon aquí tus canciones (.mp3, .ogg, .wav o .m4a).
+Aparecen solas en el reproductor del juego; no hay que editar código.
